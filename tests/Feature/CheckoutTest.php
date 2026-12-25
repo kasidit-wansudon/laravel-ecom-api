@@ -207,6 +207,19 @@ describe('coupons', function () {
     });
 });
 
+test('ten tries a minute to log in, and 300 requests for the rest', function () {
+    $login = fn () => $this->postJson('/api/v1/login', ['email' => 'ann@example.com', 'password' => 'guess']);
+
+    foreach (range(1, 10) as $try) {
+        $login()->assertUnprocessable();
+    }
+    $login()->assertTooManyRequests();
+    $this->getJson('/api/v1/products')->assertOk()->assertHeader('X-RateLimit-Limit', '300');
+
+    $this->travel(61)->seconds();
+    $login()->assertUnprocessable();
+});
+
 test('text that no database can keep is refused', function () {
     $this->postJson('/api/v1/register', ['name' => 'Ann', 'email' => 'ann@example.com', 'password' => "long\0enough"])->assertBadRequest();
     $this->post('/api/v1/register', ['name' => "\xff", 'email' => 'ann@example.com', 'password' => 'long enough'])->assertBadRequest();
