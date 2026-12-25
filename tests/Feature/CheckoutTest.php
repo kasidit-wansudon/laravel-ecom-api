@@ -197,6 +197,11 @@ describe('coupons', function () {
     });
 });
 
+test('a client that does not ask for JSON gets it all the same', function () {
+    $this->get('/api/v1/orders', ['Accept' => '*/*'])->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
+    $this->post('/api/v1/login', [], ['Accept' => '*/*'])->assertUnprocessable()->assertJsonValidationErrorFor('email');
+});
+
 test('an account, from the first order to the logout', function () {
     $token = $this->postJson('/api/v1/register', ['name' => 'Ann', 'email' => 'Ann@example.com', 'password' => 'long enough'])->assertCreated()->json('token');
     $this->postJson('/api/v1/register', ['name' => 'Ann', 'email' => 'ANN@example.com', 'password' => 'long enough'])->assertUnprocessable();

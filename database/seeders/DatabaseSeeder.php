@@ -24,7 +24,7 @@ class DatabaseSeeder extends Seeder
         foreach ($assortment as [$name, $slug, $category, $variants]) {
             $product = Product::create(compact('name', 'slug', 'category'));
             foreach ($variants as [$sku, $options, $price, $stock]) {
-                $product->variants()->make(['sku' => $sku, 'options' => $options, 'price_cents' => $price])
+                $product->variants()->make(['sku' => $sku, 'options' => (object) $options, 'price_cents' => $price])
                     ->forceFill(['stock_qty' => $stock])->save();
             }
         }
