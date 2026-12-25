@@ -1,23 +1,45 @@
 {
     "name": "kasidit-wansudon/laravel-ecom-api",
-    "description": "laravel-ecom-api Laravel module",
-    "type": "library",
+    "description": "Shop backend for Laravel: variants, guest carts, coupons, orders that cannot oversell, payments with Stripe and Omise",
+    "type": "project",
+    "license": "MIT",
+    "keywords": ["laravel", "ecommerce", "shop", "cart", "stripe", "omise"],
+    "authors": [{ "name": "Kasidit Wansudon" }],
     "require": {
-        "php": "^8.2",
-        "laravel/framework": "^11.0"
+        "php": "^8.4.1",
+        "laravel/framework": "^13.17",
+        "laravel/sanctum": "^4.0",
+        "laravel/tinker": "^3.0"
     },
     "require-dev": {
-        "phpunit/phpunit": "^11.0",
-        "fakerphp/faker": "^1.23"
+        "fakerphp/faker": "^1.23",
+        "laravel/pint": "^1.27",
+        "mockery/mockery": "^1.6",
+        "pestphp/pest": "^4.0",
+        "pestphp/pest-plugin-laravel": "^4.0",
+        "stripe/stripe-php": "^24.0"
     },
     "autoload": {
         "psr-4": {
-            "OakStack\\LaravelEcomApi\\": "src/"
+            "App\\": "app/",
+            "Database\\Factories\\": "database/factories/",
+            "Database\\Seeders\\": "database/seeders/"
         }
     },
     "autoload-dev": {
-        "psr-4": {
-            "OakStack\\LaravelEcomApi\\Tests\\": "tests/"
-        }
+        "psr-4": { "Tests\\": "tests/" }
+    },
+    "scripts": {
+        "test": ["@php artisan config:clear -q", "pest"],
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ]
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true,
+        "allow-plugins": { "pestphp/pest-plugin": true },
+        "platform": { "php": "8.4.1" }
     }
 }

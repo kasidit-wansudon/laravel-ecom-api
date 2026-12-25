@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="shop">
+            <directory>tests</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <php>
+        <env name="APP_ENV" value="testing"/>
+        <env name="APP_KEY" value="base64:c2hvcC10ZXN0cy1vbmx5LWtleS1ub3QtYS1zZWNyZXQ="/>
+        <env name="BCRYPT_ROUNDS" value="4"/>
+        <env name="CACHE_STORE" value="array"/>
+        <env name="DB_CONNECTION" value="sqlite"/>
+        <env name="DB_DATABASE" value="database/testing.sqlite"/>
+        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="LOG_CHANNEL" value="null"/>
+        <env name="SHOP_SHIPPING_CENTS" value="500"/>
+        <env name="STRIPE_SECRET" value="sk_test_fake"/>
+        <env name="STRIPE_WEBHOOK_SECRET" value="whsec_fake"/>
+        <env name="OMISE_SECRET" value="skey_test_fake"/>
+        <env name="OMISE_WEBHOOK_SECRET" value="b21pc2UtZmFrZQ=="/>
+    </php>
+</phpunit>

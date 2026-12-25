@@ -1,5 +1,10 @@
-/vendor/
-.env
-.phpunit.cache
+/vendor
 /storage/*.key
+/database/*.sqlite*
+.phpunit.cache
+.phpunit.result.cache
+.env
+.env.*
+!.env.example
 *.log
+.DS_Store
