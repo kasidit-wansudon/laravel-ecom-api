@@ -33,9 +33,10 @@ It uses the ports 8010 and 8011, or `SHOP_PORT` and `STRIPE_PORT`.
 
 ```bash
 cp .env.example .env && php artisan key:generate
+touch database/database.sqlite
 php artisan migrate --seed          # three products and the code WELCOME10
 php artisan serve
-php artisan schedule:work           # second terminal: unpaid orders expire
+php artisan schedule:work           # second terminal: unpaid orders expire, lost webhooks are made up for
 php artisan queue:work              # third terminal: refunds
 ```
 
@@ -89,6 +90,8 @@ Below `/api/v1`. All amounts are integers in the smallest unit of the one curren
 
 What a customer has to know comes as `{"message": "...", "code": "out_of_stock"}`. The codes are made for programs and stay the same.
 
+A user, or an address without a login, has 300 requests a minute, and an address 10 for `/register` and `/login` together. Behind a load balancer set `TRUSTED_PROXIES`, or all visitors share one address.
+
 ```
 pending ─── paid ─── processing ─── shipped ─── delivered
    └──────────┴───────────┴──── cancelled ─── refunded
@@ -108,7 +111,7 @@ pending ─── paid ─── processing ─── shipped ─── delivere
 
 **webhooks come twice, late or in the wrong order?** Money that has arrived stays booked; repetitions change nothing. A wrong signature, or one older than five minutes, gets a 400, and a charge with another amount or currency than the order is logged and not booked.
 
-**a refund fails?** The job tries six times, the last time after more than a day, and then writes a critical log entry. Until that is solved the payment is `refunding`.
+**a refund fails?** The job tries six times, the last time after more than a day, and then writes a critical log entry. Until the money is back the payment is `refunding`, and after two days the tries begin again.
 
 ## Not included
 
