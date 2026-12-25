@@ -1,157 +1,131 @@
 # laravel-ecom-api
 
-Full-featured E-commerce REST API built with Laravel 11. Products, variants, cart, orders, payments (Stripe/Omise), and inventory sync.
+The backend of a small online shop as a REST API: products with variants, a cart that survives the login, coupons, orders, and payments with Stripe and Omise. Laravel 13, no frontend.
 
-[![Laravel](https://img.shields.io/badge/Laravel-11-red)](https://laravel.com)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+Two promises are kept even when many things happen at once: **what is not there is not sold, and nobody pays for something he does not get.**
 
-## Features
+## See it work
 
-- Product catalog with variants (color, size) and SKU
-- Shopping cart (session + authenticated)
-- Order lifecycle management
-- Payment: Stripe and Omise adapters
-- Inventory sync with laravel-wms-core
-- Coupon / discount code support
-- Webhook handler for payment confirmation
-- Media uploads via S3
+PHP 8.4.1 or newer and Composer. No keys and no accounts: the example brings its own database and a stand-in for Stripe.
 
-## Database Schema
-
-```sql
-CREATE TABLE products (
-    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    sku             VARCHAR(100) NOT NULL UNIQUE,
-    name            VARCHAR(255) NOT NULL,
-    slug            VARCHAR(255) NOT NULL UNIQUE,
-    description     TEXT,
-    price           DECIMAL(12,2) NOT NULL,
-    compare_price   DECIMAL(12,2),
-    stock_qty       INT          NOT NULL DEFAULT 0,
-    category_id     INT UNSIGNED,
-    is_active       TINYINT(1)   NOT NULL DEFAULT 1,
-    created_at      DATETIME,
-    updated_at      DATETIME
-) ENGINE=InnoDB;
-
-CREATE TABLE product_variants (
-    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    product_id      INT UNSIGNED NOT NULL,
-    sku             VARCHAR(100) NOT NULL UNIQUE,
-    options         JSON         NOT NULL,
-    price           DECIMAL(12,2) NOT NULL,
-    stock_qty       INT          NOT NULL DEFAULT 0,
-    FOREIGN KEY (product_id) REFERENCES products(id)
-) ENGINE=InnoDB;
-
-CREATE TABLE carts (
-    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    user_id         INT UNSIGNED,
-    session_id      VARCHAR(100),
-    expires_at      DATETIME,
-    created_at      DATETIME
-) ENGINE=InnoDB;
-
-CREATE TABLE cart_items (
-    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    cart_id         INT UNSIGNED NOT NULL,
-    product_id      INT UNSIGNED NOT NULL,
-    variant_id      INT UNSIGNED,
-    quantity        INT          NOT NULL DEFAULT 1,
-    unit_price      DECIMAL(12,2) NOT NULL,
-    FOREIGN KEY (cart_id)    REFERENCES carts(id),
-    FOREIGN KEY (product_id) REFERENCES products(id)
-) ENGINE=InnoDB;
-
-CREATE TABLE orders (
-    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    order_number    VARCHAR(50)  NOT NULL UNIQUE,
-    user_id         INT UNSIGNED,
-    status          ENUM('pending','paid','processing','shipped','delivered','cancelled','refunded') NOT NULL DEFAULT 'pending',
-    subtotal        DECIMAL(12,2) NOT NULL,
-    discount        DECIMAL(12,2) NOT NULL DEFAULT 0,
-    shipping_fee    DECIMAL(12,2) NOT NULL DEFAULT 0,
-    tax             DECIMAL(12,2) NOT NULL DEFAULT 0,
-    total           DECIMAL(12,2) NOT NULL,
-    currency        CHAR(3)      NOT NULL DEFAULT 'USD',
-    shipping_address JSON,
-    coupon_code     VARCHAR(50),
-    note            TEXT,
-    created_at      DATETIME,
-    updated_at      DATETIME
-) ENGINE=InnoDB;
-
-CREATE TABLE order_items (
-    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    order_id        INT UNSIGNED NOT NULL,
-    product_id      INT UNSIGNED NOT NULL,
-    variant_id      INT UNSIGNED,
-    quantity        INT          NOT NULL,
-    unit_price      DECIMAL(12,2) NOT NULL,
-    subtotal        DECIMAL(12,2) NOT NULL,
-    FOREIGN KEY (order_id) REFERENCES orders(id)
-) ENGINE=InnoDB;
-
-CREATE TABLE payments (
-    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    order_id        INT UNSIGNED NOT NULL,
-    gateway         ENUM('stripe','omise','cod') NOT NULL,
-    gateway_charge_id VARCHAR(200),
-    amount          DECIMAL(12,2) NOT NULL,
-    currency        CHAR(3)      NOT NULL DEFAULT 'USD',
-    status          ENUM('pending','authorized','captured','failed','refunded') NOT NULL DEFAULT 'pending',
-    metadata        JSON,
-    paid_at         DATETIME,
-    created_at      DATETIME,
-    FOREIGN KEY (order_id) REFERENCES orders(id)
-) ENGINE=InnoDB;
+```bash
+git clone https://github.com/kasidit-wansudon/laravel-ecom-api
+cd laravel-ecom-api
+composer install
+php examples/purchase.php
 ```
 
-## API Reference
+```
+Guest     puts the last lamp and two cups into the cart, 119.00 USD with shipping
+Ann       registers, her cart is still there: 107.60 USD with WELCOME10
+Ann       orders: 201, O-7P6LBWJALWWX is pending
+Bob       wants the lamp too: 409 out_of_stock
+Ann       pays: 200, her browser gets pi_302cdb75f497_secret
+Somebody  forges the webhook: 400, the order is pending
+Stripe    sends the webhook: 200, the order is paid
+Ann       changes her mind: the order is refunded
+Bob       tries again: 201, O-IHFZQV8V4HMJ is pending
+```
 
-### Products
+It uses the ports 8010 and 8011, or `SHOP_PORT` and `STRIPE_PORT`.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/products` | List products (filter, search, paginate) |
-| GET | `/api/v1/products/{slug}` | Product detail + variants |
-| POST | `/api/v1/admin/products` | Create product |
-| PUT | `/api/v1/admin/products/{id}` | Update product |
-| DELETE | `/api/v1/admin/products/{id}` | Delete product |
+## Run your own
 
-### Cart
+```bash
+cp .env.example .env && php artisan key:generate
+php artisan migrate --seed          # three products and the code WELCOME10
+php artisan serve
+php artisan schedule:work           # second terminal: unpaid orders expire
+php artisan queue:work              # third terminal: refunds
+```
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/v1/cart` | Get current cart |
-| POST | `/api/v1/cart/items` | Add item |
-| PUT | `/api/v1/cart/items/{id}` | Update quantity |
-| DELETE | `/api/v1/cart/items/{id}` | Remove item |
-| DELETE | `/api/v1/cart` | Clear cart |
+```bash
+curl -s 'localhost:8000/api/v1/products?in_stock=1&sort=price'
+curl -s localhost:8000/api/v1/register -d name=Me -d email=me@example.com -d password='long enough'
+php artisan shop:admin me@example.com
+```
 
-### Orders
+Put the keys of your gateways into `.env` and point their webhooks to `/api/v1/webhooks/stripe` and `/api/v1/webhooks/omise`. Stripe needs the events `payment_intent.succeeded`, `payment_intent.payment_failed` and `payment_intent.canceled`.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/orders` | Checkout: create order from cart |
-| GET | `/api/v1/orders` | List my orders |
-| GET | `/api/v1/orders/{id}` | Order detail |
-| POST | `/api/v1/orders/{id}/cancel` | Cancel order |
+## API
 
-### Payments
+Below `/api/v1`. All amounts are integers in the smallest unit of the one currency of the shop: `1999` is 19.99 USD. Log in with `Authorization: Bearer <token>`.
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/payments/stripe/intent` | Create Stripe PaymentIntent |
-| POST | `/api/v1/payments/omise/charge` | Charge via Omise |
-| POST | `/api/v1/webhooks/stripe` | Stripe webhook |
-| POST | `/api/v1/webhooks/omise` | Omise webhook |
+**Catalogue and account**
 
-## Related Projects
+| | |
+|---|---|
+| `GET /products` | `q`, `category`, `min_price`, `max_price`, `in_stock`, `sort` (`newest`, `name`, `price`, `-price`), `page`, `per_page` |
+| `GET /products/{slug}` | with all variants |
+| `POST /register`, `/login`, `/logout` | the first two answer with a token for 30 days |
 
-- [laravel-wms-core](https://github.com/kasidit-wansudon/laravel-wms-core) — inventory sync
-- [laravel-api-scaffold](https://github.com/kasidit-wansudon/laravel-api-scaffold)
+**Cart**, for guests too. The first `POST` of a guest answers with a `cart_token`, which he sends as `X-Cart-Token` from then on. If he logs in and still sends it, the goods move into his own cart.
+
+| | |
+|---|---|
+| `GET /cart` | `?coupon=` shows the total with a code |
+| `POST /cart/items` | `variant_id`, `quantity` |
+| `PUT` `DELETE /cart/items/{id}` | `quantity` |
+| `DELETE /cart` | |
+
+**Orders and payments**, after the login
+
+| | |
+|---|---|
+| `POST /orders` | `shipping_address`, `expected_total_cents`, optional `coupon`, `note` |
+| `GET /orders`, `/orders/{id}` | only your own |
+| `POST /orders/{id}/cancel` | until the shop begins to pack; gives the money back |
+| `POST /payments/stripe/intent` | `order_id`; answers with the `client_secret` for Stripe.js |
+| `POST /payments/omise/charge` | `order_id`, `token` from Omise.js; answers with `authorize_uri` if the bank wants to see the customer |
+
+**For administrators**, below `/admin`
+
+| | |
+|---|---|
+| `POST /products`, `PUT` `DELETE /products/{id}` | with `variants`: `sku`, `price_cents`, `options`, and `stock_qty` for new ones |
+| `POST /variants/{id}/stock` | `change`, for example `20` or `-1` |
+| `POST /coupons` | `code`, `percent` or `amount_cents`, `min_subtotal_cents`, `max_uses`, `once_per_customer`, `starts_at`, `ends_at` |
+| `GET /orders`, `POST /orders/{id}/status` | `processing`, `shipped`, `delivered`, `cancelled` |
+
+What a customer has to know comes as `{"message": "...", "code": "out_of_stock"}`. The codes are made for programs and stay the same.
+
+```
+pending ─── paid ─── processing ─── shipped ─── delivered
+   └──────────┴───────────┴──── cancelled ─── refunded
+```
+
+## What happens when
+
+**ten customers want the last four pieces?** The checkout runs `UPDATE variants SET stock_qty = stock_qty - 1 WHERE id = ? AND stock_qty >= 1`. The database decides; four get an order and six get `out_of_stock`. A cart with several goods gets all of them or none.
+
+**the price changes while the customer types his address?** He sends the total he has seen. If it is no longer right, he gets `total_changed` with the new one, and nothing is reserved.
+
+**somebody orders and never pays?** The goods are his for 30 minutes. Then the shop asks the gateway whether money has come after all, since a webhook can get lost, and only then puts them back. If the gateway does not answer, it waits.
+
+**the money comes after the order was cancelled, or a second time?** It goes back by itself.
+
+**the gateway does not answer?** The payment was written down before the request, under a reference that the gateway knows as well. The next try finds or repeats the same payment: with Stripe through its `Idempotency-Key`, with Omise through a search and its `ref_id`.
+
+**webhooks come twice, late or in the wrong order?** Money that has arrived stays booked; repetitions change nothing. A wrong signature, or one older than five minutes, gets a 400, and a charge with another amount or currency than the order is logged and not booked.
+
+**a refund fails?** The job tries six times, the last time after more than a day, and then writes a critical log entry. Until that is solved the payment is `refunding`.
+
+## Not included
+
+- **Neither gateway has been used for real.** Both are written from the public documentation (December 2026) and tested with a fake. The Stripe signature is also checked against the official library. Try them with your test keys first. How Omise answers a repeated `ref_id` is not documented; the code treats it as a refusal and keeps the payment open.
+- One currency, and prices include tax. Shipping is one flat fee, free from an amount if you set one.
+- Refunds are for whole orders before they are shipped. Returns and refunds made in the dashboard of the gateway do not arrive here.
+- No e-mails, no password reset, no pictures. For accounts see [laravel-api-scaffold](https://github.com/kasidit-wansudon/laravel-api-scaffold).
+- One stock per variant. For several warehouses with a ledger see [laravel-wms-core](https://github.com/kasidit-wansudon/laravel-wms-core); the two are not connected.
+
+## Tests
+
+```bash
+composer test
+```
+
+No test talks to a gateway. The ones in `tests/Race` start up to ten PHP processes that really compete. SQLite is the default; `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` in the environment choose another database, **which is emptied**. The suite passes on SQLite, MySQL 9.6 and PostgreSQL 14, with PHP 8.4 and 8.5.
 
 ## License
 
-MIT
+[MIT](LICENSE)
