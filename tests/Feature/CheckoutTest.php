@@ -54,6 +54,7 @@ test('nobody pays a total he has not seen', function () {
 
     checkout(1500)->assertConflict()->assertJsonPath('code', 'total_changed')->assertJsonPath('quote.total_cents', 1600);
     expect(stock($cup))->toBe(10);
+    checkout(1700)->assertConflict()->assertJsonPath('code', 'total_changed'); // a price that fell is news as well
     checkout(1600)->assertCreated();
 });
 
@@ -184,6 +185,15 @@ describe('coupons', function () {
         checkout(0, ['coupon' => 'GIFT'])->assertCreated()->assertJsonPath('data.status', 'paid');
     });
 
+    test('a date with a time zone means that moment', function () {
+        Sanctum::actingAs(User::factory()->admin()->create());
+
+        $this->postJson('/api/v1/admin/coupons', ['code' => 'SONGKRAN', 'percent' => 5, 'starts_at' => '2027-04-13T00:00:00+07:00', 'ends_at' => '2027-04-15'])->assertCreated();
+
+        expect(Coupon::sole())->starts_at->toIso8601ZuluString()->toBe('2027-04-12T17:00:00Z')
+            ->ends_at->toIso8601ZuluString()->toBe('2027-04-15T00:00:00Z');
+    });
+
     test('only administrators create them, with one kind of discount', function () {
         customer();
         $this->postJson('/api/v1/admin/coupons', ['code' => 'free', 'percent' => 100])->assertForbidden();
@@ -195,6 +205,17 @@ describe('coupons', function () {
             $this->postJson('/api/v1/admin/coupons', ['code' => 'BAD'] + $bad)->assertUnprocessable();
         }
     });
+});
+
+test('text that no database can keep is refused', function () {
+    $this->postJson('/api/v1/register', ['name' => 'Ann', 'email' => 'ann@example.com', 'password' => "long\0enough"])->assertBadRequest();
+    $this->post('/api/v1/register', ['name' => "\xff", 'email' => 'ann@example.com', 'password' => 'long enough'])->assertBadRequest();
+    expect(User::count())->toBe(0);
+});
+
+test('a page beyond everything is empty or refused, not a crash', function () {
+    customer();
+    expect($this->getJson('/api/v1/orders?page=9223372036854775807')->status())->toBeLessThan(500);
 });
 
 test('a client that does not ask for JSON gets it all the same', function () {

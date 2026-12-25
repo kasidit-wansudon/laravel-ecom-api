@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Models\Coupon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 
 class CouponController
@@ -13,7 +15,7 @@ class CouponController
     {
         $request->merge(['code' => is_string($request->code) ? Str::upper($request->code) : $request->code]);
 
-        $coupon = Coupon::create($request->validate([
+        $input = $request->validate([
             'code' => ['required', 'string', 'max:50', 'regex:/^[A-Z0-9-]+$/', 'unique:coupons'],
             'percent' => ['required_without:amount_cents', 'prohibits:amount_cents', 'integer', 'between:1,100'],
             'amount_cents' => ['required_without:percent', 'integer', 'min:1', 'max:9999999999'],
@@ -22,7 +24,11 @@ class CouponController
             'once_per_customer' => ['boolean'],
             'starts_at' => ['date'],
             'ends_at' => ['date', 'after:starts_at'],
-        ]));
+        ]);
+        foreach (Arr::only($input, ['starts_at', 'ends_at']) as $field => $date) {
+            $input[$field] = Date::parse($date)->utc(); // the column has no time zone, "+07:00" would be dropped
+        }
+        $coupon = Coupon::create($input);
 
         return new JsonResponse(['data' => $coupon], 201);
     }

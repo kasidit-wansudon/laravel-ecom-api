@@ -14,12 +14,12 @@ class ProductController
     public function index(Request $request): ResourceCollection
     {
         $input = $request->validate([
-            'q' => ['string', 'max:100'],
-            'category' => ['string', 'max:100'],
-            'min_price' => ['integer', 'min:0', 'max:9999999999'],
-            'max_price' => ['integer', 'min:0', 'max:9999999999'],
+            'q' => ['nullable', 'string', 'max:100'],
+            'category' => ['nullable', 'string', 'max:100'],
+            'min_price' => ['nullable', 'integer', 'min:0', 'max:9999999999'],
+            'max_price' => ['nullable', 'integer', 'min:0', 'max:9999999999'],
             'in_stock' => ['boolean'],
-            'sort' => ['in:newest,name,price,-price'],
+            'sort' => ['nullable', 'in:newest,name,price,-price'],
             'page' => ['integer', 'min:1', 'max:100000'],
             'per_page' => ['integer', 'min:1', 'max:100'],
         ]);

@@ -6,8 +6,9 @@
  *
  *   buy <user id> <total> [coupon]   |   cancel <order id>   |   captured <payment id>
  *   merge <user id> <cart token>   |   add <user id> <variant id>
+ *   guests <how many> <variant id>   |   register 0 <e-mail>
  *
- * The last line of the output is "ok" or the reason why not.
+ * The last line of the output is "ok", the reason why not, or the status code.
  */
 
 use App\Enums\OrderStatus;
@@ -22,6 +23,7 @@ use App\Shop\Checkout;
 use App\Shop\Orders;
 use App\Shop\ShopException;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -47,14 +49,22 @@ $act = match ($action) {
     },
     'merge' => fn () => app(Carts::class)->find($request(['HTTP_X_CART_TOKEN' => $argument])),
     'add' => fn () => app(Carts::class)->change($request([]), fn (Cart $cart) => app(Carts::class)->put($cart, (int) $argument, 1)),
+    'guests' => function () use ($id, $argument) {
+        foreach (range(1, (int) $id) as $guest) {
+            app(Carts::class)->change(Request::create('/'), fn (Cart $cart) => app(Carts::class)->put($cart, (int) $argument, 1));
+        }
+    },
+    'register' => fn () => app(HttpKernel::class)->handle(Request::create('/api/v1/register', 'POST', [
+        'name' => 'Ann', 'email' => $argument, 'password' => 'long enough',
+    ]))->getStatusCode(),
 };
 
 echo "ready\n";
 fgets(STDIN);
 
 try {
-    $act();
-    echo 'ok';
+    $answer = $act();
+    echo is_int($answer) ? $answer : 'ok';
 } catch (ShopException $e) {
     echo $e->reason;
 }

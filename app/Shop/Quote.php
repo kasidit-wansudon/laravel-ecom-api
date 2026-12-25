@@ -25,7 +25,7 @@ final readonly class Quote
 
         $goods = $this->subtotal - $this->discount;
         $freeFrom = config('shop.free_shipping_from_cents');
-        $free = $items->isEmpty() || ($freeFrom !== null && $goods >= (int) $freeFrom);
+        $free = $items->isEmpty() || ($freeFrom !== null && $goods >= $freeFrom);
 
         $this->shipping = $free ? 0 : config('shop.shipping_cents');
         $this->total = $goods + $this->shipping;

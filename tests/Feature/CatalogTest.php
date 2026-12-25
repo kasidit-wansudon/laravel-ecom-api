@@ -34,6 +34,8 @@ test('filters and sorting', function (string $query, array $names) {
     // The shirt for 49 is sold out, and the one in stock costs more.
     ['in_stock=1&max_price=5000', ['Cup 100%']],
     ['per_page=1&page=2', ['Cup 100%']],
+    // An empty search form
+    ['q=&category=&min_price=&max_price=&sort=', ['Lamp', 'Cup 100%', 'Shirt']],
 ]);
 
 test('a product by slug, with options as an object even when there are none', function () {

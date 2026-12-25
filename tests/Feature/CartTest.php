@@ -3,6 +3,7 @@
 use App\Models\Cart;
 use App\Models\Coupon;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 test('a guest collects goods and changes his mind', function () {
     [$cup, $lamp] = [variant(1250), variant(8900, 1)];
@@ -24,6 +25,16 @@ test('a guest collects goods and changes his mind', function () {
     $this->deleteJson('/api/v1/cart', headers: $guest)->assertJsonPath('data.items', [])->assertJsonPath('data.total_cents', 0);
 
     expect(Cart::sole()->token_hash)->not->toContain($token);
+});
+
+// Looking for a cart that is not there with FOR UPDATE makes MySQL lock a gap, and new guests end in deadlocks.
+test('nobody searches for the cart of a new guest', function () {
+    $cup = variant();
+    DB::enableQueryLog();
+
+    $this->postJson('/api/v1/cart/items', ['variant_id' => $cup->id])->assertOk();
+
+    expect(array_filter(array_column(DB::getQueryLog(), 'query'), fn (string $sql) => preg_match('/^select.*token_hash/', $sql)))->toBe([]);
 });
 
 test('the cart of somebody else is out of reach', function () {
@@ -85,8 +96,22 @@ test('what is not for sale is refused', function () {
     }
 });
 
+test('settings as people write them', function (string $name, string $value, string $key, mixed $meant) {
+    $before = $_SERVER;
+    $_SERVER[$name] = $value;
+    try {
+        expect((require config_path('shop.php'))[$key])->toBe($meant);
+    } finally {
+        $_SERVER = $before;
+    }
+})->with([
+    'a gateway answers in capitals, and another currency is not booked' => ['SHOP_CURRENCY', 'thb', 'currency', 'THB'],
+    'left empty' => ['SHOP_FREE_SHIPPING_FROM_CENTS', '', 'free_shipping_from_cents', null],
+    'an amount' => ['SHOP_FREE_SHIPPING_FROM_CENTS', '10000', 'free_shipping_from_cents', 10000],
+]);
+
 test('shipping is free from an amount that is counted after the discount', function () {
-    config(['shop.free_shipping_from_cents' => '2000']);
+    config(['shop.free_shipping_from_cents' => 2000]);
     Coupon::factory()->create(['code' => 'TEN']);
     fillCart(customer(), [variant(2000)->id => 1]);
 

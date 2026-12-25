@@ -92,6 +92,8 @@ test('if the answer is lost, the charge is searched before the card is charged a
     payWithOmise($order)->assertOk()->assertJsonPath('data.status', 'captured');
 
     Http::assertNotSent(fn (Request $request) => $request->method() === 'POST');
+    // The clocks of two companies differ, so the search begins a little earlier.
+    Http::assertSent(fn (Request $request) => $request['from'] === Payment::sole()->created_at->subMinute()->format('Y-m-d\TH:i:s\Z'));
     expect(Payment::sole()->charge_id)->toBe('chrg_1');
 });
 

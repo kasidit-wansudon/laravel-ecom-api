@@ -10,9 +10,10 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Variant;
-use App\Payments\GatewayUnavailable;
 use App\Payments\Payments;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class Orders
 {
@@ -71,10 +72,12 @@ class Orders
                 Payment::where(['order_id' => $id, 'status' => PaymentStatus::Pending])->get()->each($payments->sync(...));
                 $this->cancel($id, [OrderStatus::Pending]);
                 $cancelled++;
-            } catch (GatewayUnavailable $e) {
-                report($e); // unknown, so the goods stay reserved until the next run
-            } catch (ShopException) {
-                // paid in the meantime
+            } catch (ShopException $e) {
+                if ($e->reason !== 'order_not_cancellable') { // that one has been paid in the meantime
+                    Log::error("Order $id cannot expire: {$e->getMessage()}");
+                }
+            } catch (Throwable $e) {
+                report($e); // unknown, so these goods stay reserved until the next run, and the other orders go on
             }
         }
 

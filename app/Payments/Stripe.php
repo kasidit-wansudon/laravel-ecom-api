@@ -33,7 +33,11 @@ class Stripe implements Gateway
     public function find(Payment $payment): ?Charge
     {
         if (! $payment->charge_id) {
-            return $this->start($payment, null);
+            try {
+                return $this->start($payment, null);
+            } catch (GatewayDeclined) {
+                return null; // a clear no: there is no intent under this key
+            }
         }
         $response = $this->call(fn () => $this->http()->get("/v1/payment_intents/$payment->charge_id"));
 

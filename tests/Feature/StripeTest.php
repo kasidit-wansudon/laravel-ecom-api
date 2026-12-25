@@ -7,6 +7,7 @@ use App\Models\Payment;
 use App\Models\User;
 use App\Models\Variant;
 use App\Payments\GatewayUnavailable;
+use App\Payments\Payments;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
@@ -70,6 +71,14 @@ test('a lost answer is asked for again under the same key', function () {
 
     expect($keys)->toBe(["$order->number-1", "$order->number-1"])->and(Payment::count())->toBe(1);
 });
+
+test('our keys and a busy gateway are not the fault of the card', function (int $status) {
+    $order = order(customer());
+    Http::fake(['*' => Http::response(['error' => ['message' => 'internal']], $status)]);
+
+    payWithStripe($order)->assertStatus(502)->assertDontSee('internal');
+    expect(Payment::sole()->status)->toBe(PaymentStatus::Pending);
+})->with([401, 403, 409, 429, 503]);
 
 test('one payment of an order at a time', function () {
     $order = order(customer());
@@ -184,6 +193,40 @@ test('a refund that fails is tried again, and one that was made already is fine'
     Http::assertSentCount(2);
 });
 
+test('a refund whose job got lost is started again', function () {
+    Queue::fake();
+    $order = orderWithIntent();
+    stripeSays('payment_intent.succeeded', intent($order, 'succeeded'));
+    $this->postJson("/api/v1/orders/$order->id/cancel")->assertOk();
+
+    $this->travel(47)->hours();
+    $this->artisan('payments:sync');
+    Queue::assertPushed(RefundPayment::class, 1); // the first one may still be trying
+
+    $this->travel(2)->hours();
+    $this->artisan('payments:sync');
+    $this->artisan('payments:sync');
+    Queue::assertPushed(RefundPayment::class, 2);
+});
+
+test('an order counts as refunded when all of its money is back', function () {
+    Queue::fake();
+    $order = orderWithIntent();
+    $second = $order->payments()->create([
+        'gateway' => 'stripe', 'reference' => "$order->number-2", 'charge_id' => 'pi_2', 'status' => PaymentStatus::Refunding,
+        'amount_cents' => 1500, 'currency' => 'USD',
+    ]);
+    $first = $order->payments()->first();
+    stripeSays('payment_intent.succeeded', intent($order, 'succeeded', ['metadata' => ['reference' => "$order->number-1"]]));
+    $this->postJson("/api/v1/orders/$order->id/cancel")->assertOk();
+
+    (new RefundPayment($second->id))->handle(app(Payments::class));
+    expect($order->fresh()->status)->toBe(OrderStatus::Cancelled);
+
+    (new RefundPayment($first->id))->handle(app(Payments::class));
+    expect($order->fresh()->status)->toBe(OrderStatus::Refunded);
+});
+
 test('a gateway without a key is switched off', function () {
     config(['shop.stripe.secret' => null]);
 
@@ -221,6 +264,36 @@ describe('orders that nobody pays', function () {
         $this->artisan('orders:expire')->expectsOutputToContain('0 unpaid');
 
         expect($order->fresh()->status)->toBe(OrderStatus::Pending)->and(Variant::sole()->stock_qty)->toBe(9);
+    });
+
+    test('one of them that cannot be cleared up does not hold up the others', function () {
+        $strange = orderWithIntent();
+        $off = order(User::factory()->create());
+        $off->payments()->create(['gateway' => 'omise', 'reference' => 'O-1', 'status' => 'pending', 'amount_cents' => 1500, 'currency' => 'USD']);
+        $forgotten = order(User::factory()->create());
+        config(['shop.omise.secret' => null]);
+        Http::fake(['*/payment_intents/pi_1' => Http::response(['id' => 'pi_1'])]); // no status, no amount
+        $this->travel(31)->minutes();
+        Log::shouldReceive('error')->withArgs(fn (string $message) => str_contains($message, "Order $off->id cannot expire"))->once();
+        Log::shouldReceive('error'); // the report about the strange answer
+
+        $this->artisan('orders:expire')->expectsOutputToContain('1 unpaid');
+
+        expect([$strange, $off, $forgotten])->sequence(
+            fn ($order) => $order->fresh()->status->toBe(OrderStatus::Pending),
+            fn ($order) => $order->fresh()->status->toBe(OrderStatus::Pending),
+            fn ($order) => $order->fresh()->status->toBe(OrderStatus::Cancelled),
+        );
+    });
+
+    test('expire although Stripe never made an intent for them', function () {
+        $order = order(customer());
+        Http::fakeSequence()->push(status: 500)->whenEmpty(Http::response(['error' => ['message' => 'Amount too small.']], 400));
+        payWithStripe($order)->assertStatus(502);
+        payWithStripe($order)->assertStatus(402)->assertJsonPath('message', 'Amount too small.');
+        $this->travel(31)->minutes();
+
+        $this->artisan('orders:expire')->expectsOutputToContain('1 unpaid');
     });
 
     test('money for a cancelled order is found without a webhook', function () {

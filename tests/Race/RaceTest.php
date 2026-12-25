@@ -116,6 +116,20 @@ test('no click on "add" gets lost', function () {
     expect(Cart::sole()->items()->sole()->quantity)->toBe(6);
 });
 
+test('a crowd of new guests, everybody gets a cart', function () {
+    $cup = variant();
+
+    expect(race(array_fill(0, 10, ['guests', 20, $cup->id])))->toBe(['ok' => 10]);
+    expect(Cart::count())->toBe(200);
+});
+
+test('one address is registered once, and the others get an answer', function () {
+    $answers = race(array_fill(0, 6, ['register', 0, 'ann@example.com']));
+
+    expect($answers[201])->toBe(1)->and(array_diff(array_keys($answers), [201, 409, 422]))->toBe([]);
+    expect(User::count())->toBe(1);
+});
+
 test('two tabs bring the cart of the guest along once', function () {
     $user = User::factory()->create();
     $cup = variant();

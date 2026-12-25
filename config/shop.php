@@ -3,10 +3,10 @@
 return [
 
     // One currency for the whole shop. All amounts are integers in its smallest unit: 1999 is 19.99 USD.
-    'currency' => env('SHOP_CURRENCY', 'USD'),
+    'currency' => strtoupper(env('SHOP_CURRENCY', 'USD')),
 
     'shipping_cents' => (int) env('SHOP_SHIPPING_CENTS', 500),
-    'free_shipping_from_cents' => env('SHOP_FREE_SHIPPING_FROM_CENTS'),
+    'free_shipping_from_cents' => is_numeric($from = env('SHOP_FREE_SHIPPING_FROM_CENTS')) ? (int) $from : null,
 
     // How long an order keeps its goods without being paid.
     'reserve_minutes' => (int) env('SHOP_RESERVE_MINUTES', 30),

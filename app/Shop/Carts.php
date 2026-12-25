@@ -5,6 +5,7 @@ namespace App\Shop;
 use App\Models\Cart;
 use App\Models\CartItem;
 use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -40,7 +41,7 @@ class Carts
         return DB::transaction(function () use ($request, $change, $own) {
             $cart = $own
                 ? $this->withGuestCart($own, $request)
-                : $this->guestCart($request)->lockForUpdate()->first() ?? $this->newGuestCart();
+                : $this->lockGuestCart($request) ?? $this->newGuestCart();
             $change($cart);
 
             return $cart;
@@ -57,7 +58,7 @@ class Carts
     /** What a visitor has collected before the login moves into the cart of the user, once. */
     private function withGuestCart(Cart $cart, Request $request): Cart
     {
-        $guest = $this->guestCart($request)->lockForUpdate()->first();
+        $guest = $this->lockGuestCart($request);
         Cart::whereKey($cart->id)->lockForUpdate()->sole();
 
         $guest?->items->each(fn (CartItem $item) => $this->put($cart, $item->variant_id, $item->quantity));
@@ -66,7 +67,13 @@ class Carts
         return $cart;
     }
 
-    private function guestCart(Request $request)
+    /** Asks only if there is a token: for a missing row MySQL locks the gap, and all new guests would block each other. */
+    private function lockGuestCart(Request $request): ?Cart
+    {
+        return $request->hasHeader('X-Cart-Token') ? $this->guestCart($request)->lockForUpdate()->first() : null;
+    }
+
+    private function guestCart(Request $request): Builder
     {
         return Cart::where('token_hash', hash('sha256', (string) $request->header('X-Cart-Token')))
             ->where('expires_at', '>', now());

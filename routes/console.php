@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\PaymentStatus;
+use App\Jobs\RefundPayment;
 use App\Models\Cart;
 use App\Models\Payment;
 use App\Models\User;
@@ -19,7 +20,14 @@ Artisan::command('payments:sync', function (Payments $payments) {
     $open = Payment::where('status', PaymentStatus::Pending)->whereBetween('created_at', [now()->subDays(7), now()->subHour()]);
 
     $open->lazyById()->each(fn (Payment $payment) => rescue(fn () => $payments->sync($payment)));
-})->purpose('Ask the gateways about payments whose webhook never came');
+
+    // The six tries of a refund are over after 33 hours. What is open after two days has lost its job or failed: start over.
+    Payment::where('status', PaymentStatus::Refunding)->where('updated_at', '<', now()->subDays(2))->lazyById()
+        ->each(function (Payment $payment) {
+            $payment->touch();
+            RefundPayment::dispatch($payment->id);
+        });
+})->purpose('Ask the gateways about payments whose webhook never came, and start forgotten refunds again');
 
 Artisan::command('shop:admin {email}', function () {
     User::where('email', Str::lower($this->argument('email')))->sole()->forceFill(['is_admin' => true])->save();

@@ -133,7 +133,9 @@ class Payments
             $order = Order::locked($payment->order_id);
             $payment->update(['status' => PaymentStatus::Refunded, 'refunded_at' => now()]);
 
-            if ($order->paid_at && $order->status->canBecome(OrderStatus::Refunded)) {
+            // An order that was paid twice has two refunds under way.
+            $waiting = $order->payments()->where('status', PaymentStatus::Refunding)->exists();
+            if ($order->paid_at && ! $waiting && $order->status->canBecome(OrderStatus::Refunded)) {
                 $order->update(['status' => OrderStatus::Refunded]);
             }
         }, 5);
