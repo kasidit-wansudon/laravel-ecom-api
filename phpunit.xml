@@ -23,10 +23,16 @@
         <env name="DB_DATABASE" value="database/testing.sqlite"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="LOG_CHANNEL" value="null"/>
+        <env name="SHOP_CURRENCY" value="USD"/>
         <env name="SHOP_SHIPPING_CENTS" value="500"/>
+        <env name="SHOP_FREE_SHIPPING_FROM_CENTS" value=""/>
+        <env name="SHOP_RESERVE_MINUTES" value="30"/>
+        <env name="STRIPE_URL" value="https://api.stripe.com"/>
         <env name="STRIPE_SECRET" value="sk_test_fake"/>
         <env name="STRIPE_WEBHOOK_SECRET" value="whsec_fake"/>
+        <env name="OMISE_URL" value="https://api.omise.co"/>
         <env name="OMISE_SECRET" value="skey_test_fake"/>
         <env name="OMISE_WEBHOOK_SECRET" value="b21pc2UtZmFrZQ=="/>
+        <env name="OMISE_RETURN_URI" value="http://localhost:3000/orders/{order}"/>
     </php>
 </phpunit>
